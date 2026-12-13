@@ -110,8 +110,9 @@ nav.tabs button.on .rv-badge{background:rgba(0,0,0,.25)}
 
 /* barra de acciones */
 .rv-item{position:relative;transition:background .2s}
-li.rv-item{padding-right:22mm}
+li.rv-item{padding-right:20mm;min-height:6.2mm;margin-bottom:1mm!important}
 li.rv-item>.rv-bar{position:absolute;right:0;top:0}
+ul.c2 li.rv-item{break-inside:avoid}
 .card.obj.rv-item{padding-right:26mm}
 .card.obj.rv-item>.rv-bar{position:absolute;right:3mm;top:3mm}
 .rv-title{display:flex;align-items:flex-start;justify-content:flex-end;gap:3mm;margin:1.2mm 0 1mm}
@@ -123,7 +124,7 @@ tr.rv-noterow>td{padding:0 2.2mm 1.6mm!important;border-bottom:.25mm solid #dfe4
 tr.rv-item:has(+tr.rv-noterow.on)>td{border-bottom:0}
 th.rv-th{width:21mm;text-align:right!important}
 .rv-bar{display:inline-flex;gap:.8mm;white-space:nowrap}
-.rv-b{width:6mm;height:6mm;border-radius:1.2mm;border:.3mm solid #c9d1d5;background:#fff;color:#6b7780;font:700 8pt/1 Montserrat,sans-serif;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0}
+.rv-b{width:5.4mm;height:5.4mm;border-radius:1.2mm;border:.3mm solid #c9d1d5;background:#fff;color:#6b7780;font:700 8pt/1 Montserrat,sans-serif;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0}
 .rv-b i{display:none}
 .rv-b.ok:hover,.rv-b.ok.on{background:#2fb37a;border-color:#2fb37a;color:#fff}
 .rv-b.ed:hover,.rv-b.ed.on{background:#f5a800;border-color:#f5a800;color:#17384a}
@@ -194,6 +195,21 @@ li.rv-s-restaurar,.card.rv-s-restaurar,tr.rv-s-restaurar>td,.rv-s-restaurar+tr.r
 .rv-small{font-size:7pt;color:#6b7780;margin:2mm 0 0}
 .rv-flash{animation:rvflash 2.4s ease}
 @keyframes rvflash{0%,40%{box-shadow:0 0 0 .8mm rgba(245,168,0,.65)}100%{box-shadow:0 0 0 0 rgba(245,168,0,0)}}
+
+/* botón agregar y elementos nuevos */
+.rv-add{display:inline-flex;align-items:center;gap:1mm;margin-left:2.4mm;vertical-align:middle;background:#fff;color:#0f7b85;border:.3mm solid #0f7b85;border-radius:1.2mm;padding:.5mm 2mm;font:700 6.8pt Montserrat,sans-serif;text-transform:none;letter-spacing:0;cursor:pointer;line-height:1.3}
+.rv-add:hover{background:#0f7b85;color:#fff}
+.rv-add:focus-visible{outline:2px solid #f5a800;outline-offset:1px}
+table.ar th .rv-add{margin:1.6mm 0 0;border-color:#fff;background:rgba(255,255,255,.92)}
+table.req th.rv-hth{position:relative}
+table.req th.rv-hth .rv-add{position:absolute;right:2.2mm;top:50%;transform:translateY(-50%);margin:0;border-color:#fff}
+th.rv-th .rv-add{margin:0;border-color:#fff;background:rgba(255,255,255,.95)}
+th.rv-th .rv-add span{display:none}
+li.rv-added,tr.rv-added>td{box-shadow:inset .8mm 0 0 #0f7b85}
+.rv-s-agregar,li.rv-s-agregar,tr.rv-s-agregar>td,.rv-s-agregar+tr.rv-noterow>td{background:#e6f4f5}
+.rv-s-agregar .rv-note,.rv-s-agregar+tr .rv-note{border-color:#0f7b85}
+.rv-hlist>li.rv-h-agregar::before{background:#0f7b85}
+.rv-b.add{display:none}
 @media (max-width:700px){table.shell>tbody>tr>td{padding:4mm}.rv-top{position:static;padding:2mm 4mm}.rv-top+nav.tabs{top:0}li.rv-item{padding-right:21mm}.rv-prog em{display:none}ul.c2{columns:1!important;column-count:1!important}table.ar th{width:auto!important;font-size:6.4pt}}
 @media print{.rv-top,.rv-bar,.rv-note,.rv-th,.rv-td{display:none!important}}
 </style><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script></head><body>
@@ -260,11 +276,13 @@ document.querySelectorAll('nav.tabs button').forEach(function(b){b.addEventListe
   var TABLE = "revision_rf_cambios";
   var LS = "revisionRF.v2";
   var DIVISIONES = ["Chuquicamata", "Radomiro Tomic", "Ministro Hales", "Gabriela Mistral", "El Salvador", "Ventanas", "Andina", "El Teniente", "Vicepresidencia de Proyectos", "Casa Matriz"];
-  var ACC = { aprobar: "Aprobado", editar: "Editado", eliminar: "Eliminado", restaurar: "Restaurado" };
-  var VERB = { aprobar: "aprobó", editar: "editó", eliminar: "eliminó", restaurar: "restauró" };
+  var ACC = { aprobar: "Aprobado", editar: "Editado", eliminar: "Eliminado", restaurar: "Restaurado", agregar: "Agregado" };
+  var VERB = { aprobar: "aprobó", editar: "editó", eliminar: "eliminó", restaurar: "restauró", agregar: "agregó" };
+  var CC_TPL = "Control crítico: \nVerificación: ";
 
   var me = load();
   var items = {};      // id -> {id, rf, sec, el, host, note, text, set}
+  var groups = {};     // grupo -> {key, rf, sec, kind, box, code}
   var log = {};        // id -> [filas en orden]
   var seen = {};       // id de fila -> true
   var openHist = {};   // historiales desplegados
@@ -339,6 +357,13 @@ document.querySelectorAll('nav.tabs button').forEach(function(b){b.addEventListe
     items[id].note = note;
   }
 
+  function addBtn(key, label) {
+    var b = h("button", { type: "button", "class": "rv-add", title: label, html: "+ <span>Agregar</span>" });
+    b.addEventListener("click", function (e) { e.preventDefault(); e.stopPropagation(); addDialog(key); });
+    return b;
+  }
+  function group(key, rf, sec, kind, box, code, label) { groups[key] = { key: key, rf: rf, sec: sec, kind: kind, box: box, code: code, label: label, n: 0 }; }
+
   function scan() {
     document.querySelectorAll(".tab[id^='tab-rf']").forEach(function (tab) {
       var rf = parseInt(tab.id.replace("tab-rf", ""), 10), p = "rf" + rf + "-";
@@ -349,16 +374,21 @@ document.querySelectorAll('nav.tabs button').forEach(function(b){b.addEventListe
       tab.querySelectorAll("h3").forEach(function (h3) {
         var t = clean(h3.textContent), ul = h3.nextElementSibling, key = t === "Alcance" ? "alcance" : t === "Fuera de alcance" ? "fuera" : null;
         if (!key || !ul || ul.tagName !== "UL") return;
+        group(p + key, rf, t, "li", ul, null, t === "Alcance" ? "Agregar al alcance" : "Agregar a fuera de alcance");
+        h3.classList.add("rv-h3"); h3.appendChild(addBtn(p + key, groups[p + key].label));
         ul.querySelectorAll(":scope > li").forEach(function (li, i) { var txt = li.textContent, s = wrapText(li); reg(p + key + "-" + (i + 1), rf, t, li, li, txt, liSetter(s)); });
       });
       var KEYS = { "Causas": "causa", "Evento top": "evento", "Consecuencias": "consecuencia", "Variables": "variable" };
       tab.querySelectorAll("table.ar tr").forEach(function (tr) {
         var th = tr.querySelector("th"); if (!th) return;
         var lab = clean(th.textContent), k = KEYS[lab]; if (!k) return;
+        var ul = tr.querySelector("td ul");
+        if (ul) { group(p + k, rf, "Análisis del riesgo · " + lab, "li", ul, null, "Agregar a " + lab.toLowerCase()); th.appendChild(h("div", {}, [addBtn(p + k, groups[p + k].label)])); }
         tr.querySelectorAll("li").forEach(function (li, i) { var txt = li.textContent, s = wrapText(li); reg(p + k + "-" + (i + 1), rf, "Análisis del riesgo · " + lab, li, li, txt, plainSetter(s)); });
       });
       tab.querySelectorAll("table.std.ver").forEach(function (tb) {
-        var hr = tb.querySelector("thead tr"); if (hr) hr.appendChild(h("th", { "class": "rv-th", text: "Revisión" }));
+        group(p + "cc", rf, "Control crítico", "cc", tb.querySelector("tbody"), "CC", "Agregar control crítico");
+        var hr = tb.querySelector("thead tr"); if (hr) hr.appendChild(h("th", { "class": "rv-th" }, [addBtn(p + "cc", "Agregar control crítico")]));
         tb.querySelectorAll("tbody tr").forEach(function (tr) {
           var tds = tr.querySelectorAll("td"); if (tds.length < 2) return;
           var code = clean((tds[0].querySelector(".pill") || {}).textContent || ""), nameEl = tds[0].querySelector(".ccx span:last-child") || tds[0];
@@ -374,6 +404,9 @@ document.querySelectorAll('nav.tabs button').forEach(function(b){b.addEventListe
       });
       tab.querySelectorAll("table.req").forEach(function (tb) {
         var sec = clean((tb.querySelector(".rq") || {}).textContent || "Requisitos");
+        var first = tb.querySelector("tbody td.rn"), pre = first ? clean(first.textContent).replace(/\d+$/, "") : "R";
+        group(p + "req-" + pre, rf, "Requisito " + sec, "req", tb.querySelector("tbody"), pre, "Agregar requisito de " + sec.toLowerCase());
+        var hth = tb.querySelector("thead th"); if (hth) { hth.classList.add("rv-hth"); hth.appendChild(addBtn(p + "req-" + pre, groups[p + "req-" + pre].label)); }
         tb.querySelectorAll("tbody tr").forEach(function (tr) {
           var tds = tr.querySelectorAll("td"); if (tds.length < 2) return;
           var code = clean(tds[0].textContent), cell = tds[2] || tr.appendChild(h("td"));
@@ -384,10 +417,39 @@ document.querySelectorAll('nav.tabs button').forEach(function(b){b.addEventListe
     });
   }
 
+  function ccSetter(nameEl, verEl) {
+    var setName = plainSetter(nameEl), setVer = plainSetter(verEl);
+    return function (txt, isOrig) {
+      var m = /^Control crítico:\s*([\s\S]*?)\nVerificación:\s*([\s\S]*)$/.exec(txt);
+      if (m) { nameEl.textContent = m[1].trim(); verEl.textContent = m[2].trim(); } else { nameEl.textContent = ""; verEl.textContent = txt; }
+    };
+  }
+  function makeAdded(r) {
+    var g = groups[r.item_id.split("+")[0]];
+    if (!g || items[r.item_id]) return;
+    g.n++;
+    var txt = r.texto || r.texto_original, el, host, set;
+    if (g.kind === "li") {
+      var span = h("span", { "class": "rv-txt" }); el = h("li", { "class": "rv-added" }, [span]); g.box.appendChild(el);
+      host = el; set = plainSetter(span);
+    } else if (g.kind === "cc") {
+      var nm = h("span"), ver = h("td"), cell = h("td", { "class": "rv-td" });
+      el = h("tr", { "class": "rv-added" }, [h("td", { "class": "b" }, [h("div", { "class": "ccx" }, [h("span", { "class": "pill ccn", text: "CC+" + g.n }), nm])]), ver, cell]);
+      g.box.appendChild(el); host = cell; set = ccSetter(nm, ver);
+    } else {
+      var td = h("td"), c3 = h("td", { "class": "rv-td" });
+      el = h("tr", { "class": "rv-added" }, [h("td", { "class": "rn", text: g.code + "+" + g.n }), td, c3]);
+      g.box.appendChild(el); host = c3; set = plainSetter(td);
+    }
+    set(txt);
+    reg(r.item_id, g.rf, g.sec + (g.kind === "li" ? " · nuevo " + g.n : " " + (g.kind === "cc" ? "CC" : g.code) + "+" + g.n), el, host, r.texto_original || txt, function (t) { set(t); });
+    items[r.item_id].added = true;
+  }
+
   /* ---------- estado vigente de cada ítem ---------- */
   function current(id) {
     var it = items[id], rows = log[id] || [], txt = it.text, last = rows[rows.length - 1] || null;
-    rows.forEach(function (r) { if ((r.accion === "editar" || r.accion === "restaurar") && r.texto) txt = r.texto; });
+    rows.forEach(function (r) { if ((r.accion === "editar" || r.accion === "restaurar" || r.accion === "agregar") && r.texto) txt = r.texto; });
     return { text: txt, last: last, rows: rows };
   }
   function who(r) { return r.revisor_nombre + " (" + r.revisor_division + ")"; }
@@ -396,7 +458,7 @@ document.querySelectorAll('nav.tabs button').forEach(function(b){b.addEventListe
     var it = items[id]; if (!it) return;
     var c = current(id), last = c.last, note = it.note;
     it.set(c.text, c.text === it.text);
-    it.el.classList.remove("rv-s-aprobar", "rv-s-editar", "rv-s-eliminar", "rv-s-restaurar");
+    it.el.classList.remove("rv-s-aprobar", "rv-s-editar", "rv-s-eliminar", "rv-s-restaurar", "rv-s-agregar");
     it.host.querySelectorAll(".rv-b").forEach(function (b) { b.classList.toggle("on", !!last && b.dataset.a === last.accion); });
     note.innerHTML = "";
     if (it.noteRow) it.noteRow.classList.toggle("on", !!last);
@@ -428,13 +490,15 @@ document.querySelectorAll('nav.tabs button').forEach(function(b){b.addEventListe
       }
       list.appendChild(li);
     });
-    var o = h("li", { "class": "rv-h-orig" }, [h("div", { "class": "rv-hhead" }, [h("b", { text: "Texto original de la propuesta" })]), h("div", { "class": "rv-htxt", text: it.text })]);
-    if (c.text !== it.text || (c.last && c.last.accion === "eliminar")) {
-      var ob = h("button", { type: "button", "class": "rv-mini", text: "Restaurar el original" });
-      ob.addEventListener("click", function () { restore(id, it.text); });
-      o.appendChild(ob);
+    if (!it.added) {
+      var o = h("li", { "class": "rv-h-orig" }, [h("div", { "class": "rv-hhead" }, [h("b", { text: "Texto original de la propuesta" })]), h("div", { "class": "rv-htxt", text: it.text })]);
+      if (c.text !== it.text || (c.last && c.last.accion === "eliminar")) {
+        var ob = h("button", { type: "button", "class": "rv-mini", text: "Restaurar el original" });
+        ob.addEventListener("click", function () { restore(id, it.text); });
+        o.appendChild(ob);
+      }
+      list.appendChild(o);
     }
-    list.appendChild(o);
     det.appendChild(list);
     if (openHist[id]) det.open = true;
     det.addEventListener("toggle", function () { openHist[id] = det.open; });
@@ -457,6 +521,7 @@ document.querySelectorAll('nav.tabs button').forEach(function(b){b.addEventListe
   function addRow(r, live) {
     if (!r || seen[r.id]) return;
     seen[r.id] = true; if (r.id > lastId) lastId = r.id;
+    if (r.accion === "agregar") makeAdded(r);
     (log[r.item_id] = log[r.item_id] || []).push(r);
     log[r.item_id].sort(function (a, b) { return a.id - b.id; });
     if (ready && items[r.item_id]) {
@@ -551,6 +616,38 @@ document.querySelectorAll('nav.tabs button').forEach(function(b){b.addEventListe
     ]));
     (ed ? ta : co).focus();
   }
+  function addDialog(key) {
+    if (!me) return askReviewer();
+    var g = groups[key], cc = g.kind === "cc";
+    var ta = h("textarea", { rows: cc ? "6" : "5", "class": "rv-in", placeholder: "Escribe el texto que se agrega" }); ta.value = cc ? CC_TPL : "";
+    var co = h("textarea", { rows: "3", "class": "rv-in", placeholder: "Opcional: explica por qué se agrega" });
+    var err = h("div", { "class": "rv-err" });
+    var ok = h("button", { type: "button", "class": "rv-btn ed", text: "Agregar" });
+    var cancel = h("button", { type: "button", "class": "rv-btn ghost", text: "Cancelar" });
+    cancel.addEventListener("click", closeModal);
+    ok.addEventListener("click", function () {
+      var tv = clean(ta.value), cv = co.value.trim();
+      if (!tv || (cc && !/^Control crítico:\s*\S[\s\S]*\nVerificación:\s*\S/.test(tv))) { err.textContent = cc ? "Completa el nombre del control crítico y lo que se verifica." : "Escribe el texto que se agrega."; return; }
+      ok.disabled = true;
+      var id = key + "+" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+      api(TABLE, { method: "POST", headers: { "Prefer": "return=representation" },
+        body: JSON.stringify({ rf: g.rf, item_id: id, seccion: g.sec, texto_original: tv, accion: "agregar", texto: tv, comentario: cv || null, revisor_nombre: me.nombre, revisor_division: me.division })
+      }).then(function (rows) {
+        addRow(rows && rows[0], false); closeModal(); toast("Agregado: guardado");
+        var it = items[id]; if (it) { it.el.scrollIntoView({ block: "center", behavior: "smooth" }); it.el.classList.add("rv-flash"); setTimeout(function () { it.el.classList.remove("rv-flash"); }, 2500); }
+      }).catch(function (e) { ok.disabled = false; err.textContent = "No se pudo guardar: " + e.message; });
+    });
+    openModal(h("div", { "class": "rv-box" }, [
+      h("div", { "class": "rv-kick", text: "RF " + g.rf + " · " + g.sec }),
+      h("h2", { text: g.label }),
+      h("label", { text: cc ? "Control crítico y verificación en terreno" : "Texto" }), ta,
+      h("label", { text: "Comentario" }), co, err,
+      h("p", { "class": "rv-small", text: "Se agrega al final de esta sección, marcado como nuevo y con tu nombre. Los demás revisores podrán aprobarlo, editarlo o eliminarlo." }),
+      h("div", { "class": "rv-actions" }, [cancel, ok])
+    ]));
+    ta.focus();
+  }
+
   function askReviewer() {
     var n = h("input", { "class": "rv-in", type: "text", maxlength: "120", placeholder: "Nombre y apellido", autocomplete: "name" });
     var dv = h("select", { "class": "rv-in" }, [h("option", { value: "", text: "Selecciona tu división" })].concat(DIVISIONES.map(function (x) { return h("option", { value: x, text: x }); })));
@@ -567,7 +664,7 @@ document.querySelectorAll('nav.tabs button').forEach(function(b){b.addEventListe
     openModal(h("div", { "class": "rv-box" }, [
       h("div", { "class": "rv-kick", text: "Revisión del Portafolio de Riesgos de Fatalidad Unificados" }),
       h("h2", { text: "Antes de comenzar" }),
-      h("p", { "class": "rv-p", text: "En cada RF puedes aprobar, editar o eliminar cada elemento, desde el título hasta los requisitos. Los cambios se guardan al instante y todos los revisores los ven en vivo; cada elemento conserva sus versiones anteriores." }),
+      h("p", { "class": "rv-p", text: "En cada RF puedes aprobar, editar o eliminar cada elemento, desde el título hasta los requisitos, y agregar elementos nuevos con el botón + de cada sección. Los cambios se guardan al instante y todos los revisores los ven en vivo; cada elemento conserva sus versiones anteriores." }),
       h("label", { text: "Nombre" }), n, h("label", { text: "División" }), dv, err,
       h("div", { "class": "rv-actions" }, [cancel, ok])
     ]));
