@@ -243,9 +243,9 @@ body.rv-sidebar nav.tabs .rv-badge.full{background:#2fb37a}
 .rv-grip:hover{color:#e8530e;background:#fdeee6}
 table.req td.rn{width:13mm!important}
 .rv-moved{display:block;margin-top:.6mm;font:600 5.6pt Montserrat,sans-serif;color:#8a5a00;background:#fff1cc;border-radius:.8mm;padding:.1mm 1mm;white-space:nowrap;width:max-content}
-tr.rv-dragging>td{opacity:.35}
+tr.rv-dragging{display:none!important}
 body.rv-drag-on,body.rv-drag-on *{cursor:grabbing!important;user-select:none!important}
-tr.rv-ph>td{height:7mm;border:.4mm dashed #e8530e!important;background:#fdeee6;text-align:center;font:700 6.8pt Montserrat,sans-serif;color:#e8530e;border-radius:1mm}
+tr.rv-ph>td{border:.4mm dashed #e8530e!important;background:#fdeee6;text-align:center;font:700 6.8pt Montserrat,sans-serif;color:#e8530e;border-radius:1mm}
 .rv-hint{margin-left:3mm;font:500 6.8pt Montserrat,sans-serif;color:#6b7780;text-transform:none;letter-spacing:0}
 .rv-hint b{color:#e8530e}
 .rv-reset{margin-left:3mm;background:none;border:0;padding:0;font:600 6.8pt Montserrat,sans-serif;color:#0f7b85;text-decoration:underline;cursor:pointer;text-transform:none;letter-spacing:0}
@@ -499,7 +499,7 @@ document.querySelectorAll('nav.tabs button').forEach(function(b){b.addEventListe
     set(txt);
     reg(r.item_id, g.rf, g.sec + (g.kind === "li" ? " · nuevo " + g.n : " " + (g.kind === "cc" ? "CC" : g.code) + "+" + g.n), el, host, r.texto_original || txt, function (t) { set(t); });
     items[r.item_id].added = true;
-    if (g.kind === "req") reqItem(r.item_id, g.key, el.querySelector("td.rn"));
+    if (g.kind === "req") { reqItem(r.item_id, g.key, el.querySelector("td.rn")); if (ready) markMoved(g.rf); }
   }
 
   /* ---------- orden de los requisitos: arrastrar dentro del RF y entre secciones ---------- */
@@ -507,6 +507,7 @@ document.querySelectorAll('nav.tabs button').forEach(function(b){b.addEventListe
   var NOMBRE = { P: "Personas", PR: "Procesos", A: "Activos" };
   function reqItem(id, gkey, codeCell) {
     var it = items[id]; it.home = gkey; it.grp = gkey; it.codeCell = codeCell;
+    var code = h("span", { "class": "rv-code", text: clean(codeCell.textContent) }); codeCell.textContent = ""; codeCell.appendChild(code); it.codeEl = code;
     var grip = h("span", { "class": "rv-grip", title: "Arrastrar para mover", "aria-hidden": "true", html: "&#10303;" });
     codeCell.insertBefore(grip, codeCell.firstChild);
     grip.addEventListener("pointerdown", function (e) { startDrag(e, id); });
@@ -535,6 +536,19 @@ document.querySelectorAll('nav.tabs button').forEach(function(b){b.addEventListe
           if (!b) { b = h("span", { "class": "rv-moved" }); it.codeCell.appendChild(b); }
           b.textContent = "desde " + NOMBRE[groups[it.home].code] ;
         } else if (b) b.remove();
+      });
+    });
+    renumber(rf);
+  }
+  /* Numeración según la posición vigente: P1, P2… por sección; los eliminados no cuentan. */
+  function renumber(rf) {
+    reqGroups(rf).forEach(function (k) {
+      var g = groups[k], n = 0;
+      rowsOf(g.box).forEach(function (tr) {
+        var it = items[tr.dataset.rv], c = current(it.id), del = c.last && c.last.accion === "eliminar";
+        var code = del ? "—" : g.code + (++n);
+        it.codeEl.textContent = code;
+        it.sec = "Requisito " + NOMBRE[g.code] + " " + (del ? "(eliminado)" : code);
       });
     });
   }
@@ -576,7 +590,8 @@ document.querySelectorAll('nav.tabs button').forEach(function(b){b.addEventListe
     if (e.button && e.button !== 0) return;
     e.preventDefault();
     var it = items[id], tab = it.el.closest(".tab");
-    var ph = h("tr", { "class": "rv-ph" }, [h("td", { colspan: "3" }, [h("span", { text: "Soltar aquí" })])]);
+    var hgt = it.el.getBoundingClientRect().height + (it.noteRow && it.noteRow.classList.contains("on") ? it.noteRow.getBoundingClientRect().height : 0);
+    var ph = h("tr", { "class": "rv-ph" }, [h("td", { colspan: "3", style: "height:" + Math.max(24, Math.round(hgt) - 4) + "px" }, [h("span", { text: "Soltar aquí: " + clean(it.codeEl.textContent) })])]);
     (it.noteRow && it.noteRow.parentNode ? it.noteRow : it.el).after(ph);
     it.el.classList.add("rv-dragging"); if (it.noteRow) it.noteRow.classList.add("rv-dragging");
     document.body.classList.add("rv-drag-on");
@@ -642,6 +657,7 @@ document.querySelectorAll('nav.tabs button').forEach(function(b){b.addEventListe
   function paint(id) {
     var it = items[id]; if (!it) return;
     var c = current(id), last = c.last, note = it.note;
+    if (it.codeEl && ready) renumber(it.rf);
     it.set(c.text, c.text === it.text);
     it.el.classList.remove("rv-s-aprobar", "rv-s-editar", "rv-s-eliminar", "rv-s-restaurar", "rv-s-agregar");
     it.host.querySelectorAll(".rv-b").forEach(function (b) { b.classList.toggle("on", !!last && b.dataset.a === last.accion); });
@@ -740,7 +756,8 @@ document.querySelectorAll('nav.tabs button').forEach(function(b){b.addEventListe
   function connect() {
     fetchSince(0).then(function (rows) {
       rows.forEach(function (r) { addRow(r, false); });
-      ready = true; Object.keys(lastOrder).forEach(function (rf) { applyOrder(+rf); }); Object.keys(items).forEach(paint); progress();
+      ready = true; Object.keys(lastOrder).forEach(function (rf) { applyOrder(+rf); });
+      Object.keys(groups).forEach(function (k) { if (groups[k].kind === "req") renumber(groups[k].rf); }); Object.keys(items).forEach(paint); progress();
     }).catch(function (e) { ready = true; toast("No se pudieron cargar las revisiones: " + e.message, true); });
     setLive(false);
     if (window.supabase && window.supabase.createClient) {
