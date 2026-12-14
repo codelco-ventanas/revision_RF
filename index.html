@@ -471,34 +471,38 @@ document.querySelectorAll('nav.tabs button').forEach(function(b){b.addEventListe
       rb.addEventListener("click", function () { restore(id, c.text); });
       note.appendChild(rb);
     }
-    note.appendChild(history(id, c));
+    var hist = history(id, c); if (hist) note.appendChild(hist);
   }
 
-  function history(id, c) {
-    var it = items[id], rows = c.rows.slice().reverse();
-    var det = h("details", { "class": "rv-hist" });
-    det.appendChild(h("summary", { text: "Versión anterior (" + rows.length + (rows.length === 1 ? " cambio)" : " cambios)") }));
-    var list = h("ol", { "class": "rv-hlist" });
-    rows.forEach(function (r, i) {
-      var li = h("li", { "class": "rv-h-" + r.accion }, [h("div", { "class": "rv-hhead" }, [h("b", { text: ACC[r.accion] }), h("span", { text: " por " + who(r) + " · " + when(r.created_at) }), i === 0 ? h("em", { text: "vigente" }) : null])]);
-      if (r.texto) li.appendChild(h("div", { "class": "rv-htxt", text: r.texto }));
-      if (r.comentario) li.appendChild(h("div", { "class": "rv-com" }, [h("span", { text: r.accion === "eliminar" ? "Motivo: " : "Comentario: " }), r.comentario]));
-      if (r.texto && (r.texto !== c.text || c.last.accion === "eliminar")) {
-        var b = h("button", { type: "button", "class": "rv-mini", text: "Restaurar esta versión" });
-        b.addEventListener("click", function () { restore(id, r.texto); });
-        li.appendChild(b);
+  /* Versiones del texto: la original y cada cambio de texto, en orden. La última es la vigente. */
+  function versions(id) {
+    var it = items[id], rows = log[id] || [], vs = [];
+    if (!it.added) vs.push({ text: it.text, row: null });
+    rows.forEach(function (r) {
+      if ((r.accion === "editar" || r.accion === "restaurar" || r.accion === "agregar") && r.texto) {
+        if (!vs.length || vs[vs.length - 1].text !== r.texto) vs.push({ text: r.texto, row: r });
       }
-      list.appendChild(li);
     });
-    if (!it.added) {
-      var o = h("li", { "class": "rv-h-orig" }, [h("div", { "class": "rv-hhead" }, [h("b", { text: "Texto original de la propuesta" })]), h("div", { "class": "rv-htxt", text: it.text })]);
-      if (c.text !== it.text || (c.last && c.last.accion === "eliminar")) {
-        var ob = h("button", { type: "button", "class": "rv-mini", text: "Restaurar el original" });
-        ob.addEventListener("click", function () { restore(id, it.text); });
-        o.appendChild(ob);
-      }
-      list.appendChild(o);
-    }
+    return vs;
+  }
+  var HOW = { editar: "Editada", restaurar: "Restaurada", agregar: "Agregada" };
+
+  function history(id, c) {
+    var vs = versions(id), prev = vs.slice(0, -1);
+    if (!prev.length) return null;
+    var det = h("details", { "class": "rv-hist" });
+    det.appendChild(h("summary", { text: "Versión anterior (" + prev.length + ")" }));
+    var list = h("ol", { "class": "rv-hlist" });
+    for (var k = prev.length - 1; k >= 0; k--) (function (v, n) {
+      var head = v.row ? [h("b", { text: "Versión " + n }), h("span", { text: " · " + HOW[v.row.accion] + " por " + who(v.row) + " · " + when(v.row.created_at) })]
+                       : [h("b", { text: "Versión " + n }), h("span", { text: " · Texto original de la propuesta" })];
+      var li = h("li", { "class": v.row ? "rv-h-" + v.row.accion : "rv-h-orig" }, [h("div", { "class": "rv-hhead" }, head), h("div", { "class": "rv-htxt", text: v.text })]);
+      if (v.row && v.row.comentario) li.appendChild(h("div", { "class": "rv-com" }, [h("span", { text: "Comentario: " }), v.row.comentario]));
+      var b = h("button", { type: "button", "class": "rv-mini", text: "Volver a esta versión" });
+      b.addEventListener("click", function () { restore(id, v.text); });
+      li.appendChild(b);
+      list.appendChild(li);
+    })(prev[k], k + 1);
     det.appendChild(list);
     if (openHist[id]) det.open = true;
     det.addEventListener("toggle", function () { openHist[id] = det.open; });
