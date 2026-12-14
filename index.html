@@ -237,6 +237,19 @@ body.rv-sidebar nav.tabs .rv-badge.full{background:#2fb37a}
   .rv-menu{display:inline-flex;align-items:center;gap:1mm}
   .rv-top{position:sticky}
 }
+
+/* arrastrar requisitos */
+.rv-grip{display:inline-block;cursor:grab;touch-action:none;user-select:none;color:#9aa6ad;font-size:9pt;line-height:1;margin-right:1.2mm;vertical-align:-.3mm;padding:.4mm .3mm;border-radius:.8mm}
+.rv-grip:hover{color:#e8530e;background:#fdeee6}
+table.req td.rn{width:13mm!important}
+.rv-moved{display:block;margin-top:.6mm;font:600 5.6pt Montserrat,sans-serif;color:#8a5a00;background:#fff1cc;border-radius:.8mm;padding:.1mm 1mm;white-space:nowrap;width:max-content}
+tr.rv-dragging>td{opacity:.35}
+body.rv-drag-on,body.rv-drag-on *{cursor:grabbing!important;user-select:none!important}
+tr.rv-ph>td{height:7mm;border:.4mm dashed #e8530e!important;background:#fdeee6;text-align:center;font:700 6.8pt Montserrat,sans-serif;color:#e8530e;border-radius:1mm}
+.rv-hint{margin-left:3mm;font:500 6.8pt Montserrat,sans-serif;color:#6b7780;text-transform:none;letter-spacing:0}
+.rv-hint b{color:#e8530e}
+.rv-reset{margin-left:3mm;background:none;border:0;padding:0;font:600 6.8pt Montserrat,sans-serif;color:#0f7b85;text-decoration:underline;cursor:pointer;text-transform:none;letter-spacing:0}
+@media print{.rv-grip,.rv-hint,.rv-reset,.rv-moved{display:none!important}}
 @media (max-width:700px){table.shell>tbody>tr>td{padding:4mm}.rv-top{padding:2mm 4mm}li.rv-item{padding-right:21mm}.rv-prog em{display:none}ul.c2{columns:1!important;column-count:1!important}table.ar th{width:auto!important;font-size:6.4pt}}
 @media print{.rv-top,.rv-bar,.rv-note,.rv-th,.rv-td{display:none!important}}
 </style><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script></head><body>
@@ -314,6 +327,7 @@ document.querySelectorAll('nav.tabs button').forEach(function(b){b.addEventListe
   var seen = {};       // id de fila -> true
   var openHist = {};   // historiales desplegados
   var lastId = 0;
+  var regCount = 0;
   var ready = false;
 
   function load() { try { var v = JSON.parse(localStorage.getItem(LS)); return v && v.nombre && v.division ? v : null; } catch (e) { return null; } }
@@ -367,7 +381,7 @@ document.querySelectorAll('nav.tabs button').forEach(function(b){b.addEventListe
     };
   }
   function reg(id, rf, sec, el, host, text, set) {
-    items[id] = { id: id, rf: rf, sec: sec, el: el, host: host, text: clean(text), set: set };
+    items[id] = { id: id, rf: rf, sec: sec, el: el, host: host, text: clean(text), set: set, ord: ++regCount };
     el.classList.add("rv-item"); el.dataset.rv = id;
     var bar = h("span", { "class": "rv-bar" }, [
       h("button", { type: "button", "class": "rv-b ok", title: "Aprobar", "aria-label": "Aprobar", "data-a": "aprobar", html: "&#10003;" }),
@@ -439,6 +453,7 @@ document.querySelectorAll('nav.tabs button').forEach(function(b){b.addEventListe
           var code = clean(tds[0].textContent), cell = tds[2] || tr.appendChild(h("td"));
           cell.classList.add("rv-td");
           reg(p + "req-" + code, rf, "Requisito " + sec + " " + code, tr, cell, tds[1].textContent, plainSetter(tds[1]));
+          reqItem(p + "req-" + code, p + "req-" + pre, tds[0]);
         });
       });
     });
@@ -471,6 +486,136 @@ document.querySelectorAll('nav.tabs button').forEach(function(b){b.addEventListe
     set(txt);
     reg(r.item_id, g.rf, g.sec + (g.kind === "li" ? " · nuevo " + g.n : " " + (g.kind === "cc" ? "CC" : g.code) + "+" + g.n), el, host, r.texto_original || txt, function (t) { set(t); });
     items[r.item_id].added = true;
+    if (g.kind === "req") reqItem(r.item_id, g.key, el.querySelector("td.rn"));
+  }
+
+  /* ---------- orden de los requisitos: arrastrar dentro del RF y entre secciones ---------- */
+  var lastOrder = {};   // rf -> fila "ordenar" más reciente
+  var NOMBRE = { P: "Personas", PR: "Procesos", A: "Activos" };
+  function reqItem(id, gkey, codeCell) {
+    var it = items[id]; it.home = gkey; it.grp = gkey; it.codeCell = codeCell;
+    var grip = h("span", { "class": "rv-grip", title: "Arrastrar para mover", "aria-hidden": "true", html: "&#10303;" });
+    codeCell.insertBefore(grip, codeCell.firstChild);
+    grip.addEventListener("pointerdown", function (e) { startDrag(e, id); });
+  }
+  function reqGroups(rf) { return Object.keys(groups).filter(function (k) { return groups[k].rf === rf && groups[k].kind === "req"; }); }
+  function rowsOf(tbody) { return Array.prototype.filter.call(tbody.children, function (tr) { return tr.dataset && tr.dataset.rv; }); }
+  function snapshot(rf) {
+    var o = {};
+    reqGroups(rf).forEach(function (k) { o[k] = rowsOf(groups[k].box).map(function (tr) { return tr.dataset.rv; }); });
+    return o;
+  }
+  function homeSnapshot(rf) {
+    var o = {};
+    reqGroups(rf).forEach(function (k) { o[k] = []; });
+    Object.keys(items).forEach(function (id) { var it = items[id]; if (it.home && it.rf === rf) o[it.home].push(id); });
+    reqGroups(rf).forEach(function (k) { o[k].sort(function (a, b) { return items[a].ord - items[b].ord; }); });
+    return o;
+  }
+  function placeRow(id, tbody) { var it = items[id]; tbody.appendChild(it.el); if (it.noteRow) tbody.appendChild(it.noteRow); }
+  function markMoved(rf) {
+    reqGroups(rf).forEach(function (k) {
+      rowsOf(groups[k].box).forEach(function (tr) {
+        var it = items[tr.dataset.rv]; it.grp = k;
+        var b = it.codeCell.querySelector(".rv-moved");
+        if (k !== it.home) {
+          if (!b) { b = h("span", { "class": "rv-moved" }); it.codeCell.appendChild(b); }
+          b.textContent = "desde " + NOMBRE[groups[it.home].code] ;
+        } else if (b) b.remove();
+      });
+    });
+  }
+  function applyOrder(rf) {
+    var r = lastOrder[rf], snap = {};
+    try { snap = r ? JSON.parse(r.texto) : {}; } catch (e) { snap = {}; }
+    var keys = reqGroups(rf), used = {};
+    keys.forEach(function (k) {
+      var list = (snap[k] || []).filter(function (id) { return items[id] && items[id].home && items[id].rf === rf && !used[id]; });
+      list.forEach(function (id) { used[id] = true; });
+      snap[k] = list;
+    });
+    keys.forEach(function (k) {
+      Object.keys(items).filter(function (id) { return items[id].home === k && !used[id]; })
+        .sort(function (a, b) { return items[a].ord - items[b].ord; })
+        .forEach(function (id) { snap[k].push(id); used[id] = true; });
+    });
+    keys.forEach(function (k) { snap[k].forEach(function (id) { placeRow(id, groups[k].box); }); });
+    markMoved(rf);
+  }
+  function gotOrder(r, live) {
+    var rf = r.rf;
+    if (lastOrder[rf] && lastOrder[rf].id >= r.id) return;
+    lastOrder[rf] = r;
+    if (!ready) return;
+    applyOrder(rf);
+    if (live && !(me && r.revisor_nombre === me.nombre && r.revisor_division === me.division)) toast(r.revisor_nombre + " cambió el orden de los requisitos del RF " + rf);
+  }
+  function sendOrder(rf, snap, msg) {
+    return api(TABLE, { method: "POST", headers: { "Prefer": "return=representation" },
+      body: JSON.stringify({ rf: rf, item_id: "rf" + rf + "-orden", seccion: "Orden de los requisitos", texto_original: "Orden de los requisitos", accion: "ordenar",
+        texto: JSON.stringify(snap), revisor_nombre: me.nombre, revisor_division: me.division })
+    }).then(function (rows) { addRow(rows && rows[0], false); toast(msg); })
+      .catch(function (e) { toast("No se pudo guardar el orden: " + e.message, true); applyOrder(rf); });
+  }
+  var drag = null;
+  function startDrag(e, id) {
+    if (!me) { askReviewer(); return; }
+    if (e.button && e.button !== 0) return;
+    e.preventDefault();
+    var it = items[id], tab = it.el.closest(".tab");
+    var ph = h("tr", { "class": "rv-ph" }, [h("td", { colspan: "3" }, [h("span", { text: "Soltar aquí" })])]);
+    (it.noteRow && it.noteRow.parentNode ? it.noteRow : it.el).after(ph);
+    it.el.classList.add("rv-dragging"); if (it.noteRow) it.noteRow.classList.add("rv-dragging");
+    document.body.classList.add("rv-drag-on");
+    drag = { id: id, rf: it.rf, tab: tab, ph: ph, before: JSON.stringify(snapshot(it.rf)), y: e.clientY };
+    document.addEventListener("pointermove", moveDrag);
+    document.addEventListener("pointerup", endDrag);
+    document.addEventListener("pointercancel", endDrag);
+    drag.timer = setInterval(function () {
+      if (!drag) return;
+      var m = 70, vh = window.innerHeight;
+      if (drag.y < m + 40) window.scrollBy(0, -14); else if (drag.y > vh - m) window.scrollBy(0, 14);
+    }, 16);
+  }
+  function moveDrag(e) {
+    if (!drag) return;
+    drag.y = e.clientY;
+    var el = document.elementFromPoint(e.clientX, e.clientY); if (!el) return;
+    var table = el.closest("table.req"); if (!table || !drag.tab.contains(table)) return;
+    var tbody = table.querySelector("tbody");
+    if (el.closest("thead")) { tbody.insertBefore(drag.ph, tbody.firstChild); return; }
+    var tr = el.closest("tr"); if (!tr || tr === drag.ph || tr.classList.contains("rv-dragging")) return;
+    if (tr.classList.contains("rv-noterow")) tr = tr.previousElementSibling;
+    if (!tr || !tr.dataset.rv) return;
+    var it = items[tr.dataset.rv], r = tr.getBoundingClientRect();
+    if (e.clientY < r.top + r.height / 2) tr.before(drag.ph);
+    else ((it.noteRow && it.noteRow.classList.contains("on")) ? it.noteRow : tr).after(drag.ph);
+  }
+  function endDrag() {
+    if (!drag) return;
+    var d = drag; drag = null; clearInterval(d.timer);
+    document.removeEventListener("pointermove", moveDrag); document.removeEventListener("pointerup", endDrag); document.removeEventListener("pointercancel", endDrag);
+    document.body.classList.remove("rv-drag-on");
+    var it = items[d.id];
+    it.el.classList.remove("rv-dragging"); if (it.noteRow) it.noteRow.classList.remove("rv-dragging");
+    d.ph.before(it.el); if (it.noteRow) it.el.after(it.noteRow);
+    d.ph.remove();
+    var snap = snapshot(d.rf);
+    if (JSON.stringify(snap) === d.before) return;
+    markMoved(d.rf);
+    sendOrder(d.rf, snap, "Orden guardado");
+  }
+  function orderTools() {
+    document.querySelectorAll(".tab[id^='tab-rf']").forEach(function (tab) {
+      var rf = parseInt(tab.id.replace("tab-rf", ""), 10);
+      var h3 = Array.prototype.find.call(tab.querySelectorAll("h3"), function (x) { return clean(x.textContent) === "Requisitos"; });
+      if (!h3) return;
+      h3.classList.add("rv-h3");
+      var reset = h("button", { type: "button", "class": "rv-reset", text: "Restablecer orden original" });
+      reset.addEventListener("click", function () { if (!me) return askReviewer(); sendOrder(rf, homeSnapshot(rf), "Orden original restablecido"); });
+      h3.appendChild(h("span", { "class": "rv-hint", html: "Arrastra <b>&#10303;</b> para cambiar el orden o la sección" }));
+      h3.appendChild(reset);
+    });
   }
 
   /* ---------- estado vigente de cada ítem ---------- */
@@ -553,6 +698,7 @@ document.querySelectorAll('nav.tabs button').forEach(function(b){b.addEventListe
     if (!r || seen[r.id]) return;
     seen[r.id] = true; if (r.id > lastId) lastId = r.id;
     if (r.accion === "agregar") makeAdded(r);
+    if (r.accion === "ordenar") { gotOrder(r, live); return; }
     (log[r.item_id] = log[r.item_id] || []).push(r);
     log[r.item_id].sort(function (a, b) { return a.id - b.id; });
     if (ready && items[r.item_id]) {
@@ -581,7 +727,7 @@ document.querySelectorAll('nav.tabs button').forEach(function(b){b.addEventListe
   function connect() {
     fetchSince(0).then(function (rows) {
       rows.forEach(function (r) { addRow(r, false); });
-      ready = true; Object.keys(items).forEach(paint); progress();
+      ready = true; Object.keys(lastOrder).forEach(function (rf) { applyOrder(+rf); }); Object.keys(items).forEach(paint); progress();
     }).catch(function (e) { ready = true; toast("No se pudieron cargar las revisiones: " + e.message, true); });
     setLive(false);
     if (window.supabase && window.supabase.createClient) {
@@ -742,7 +888,7 @@ document.querySelectorAll('nav.tabs button').forEach(function(b){b.addEventListe
   }
 
   document.addEventListener("keydown", function (e) { if (e.key === "Escape" && me) closeModal(); });
-  scan(); sidebar(); topbar(); showWho(); progress(); connect();
+  scan(); orderTools(); sidebar(); topbar(); showWho(); progress(); connect();
   if (!me) askReviewer();
 })();
 </script></body></html>
