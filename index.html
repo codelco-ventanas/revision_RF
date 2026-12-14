@@ -421,7 +421,7 @@ document.querySelectorAll('nav.tabs button').forEach(function(b){b.addEventListe
       if (bt) {
         var wrap = h("div", { "class": "rv-host rv-title" }); bt.parentNode.after(wrap);
         reg(p + "titulo", rf, "Título", bt.parentNode, wrap, bt.textContent, plainSetter(bt));
-        var tb = wrap.querySelector(".rv-bar"); tb.classList.add("rv-bar-dark"); bt.parentNode.appendChild(tb);
+        var tb = wrap.querySelector(".rv-bar"); tb.classList.add("rv-bar-dark"); bt.parentNode.appendChild(tb); tb.querySelector(".rv-b.del").remove();
       }
       var ob = tab.querySelector(".card.obj p");
       if (ob) reg(p + "objetivo", rf, "Objetivo", ob.parentNode, ob.parentNode, ob.textContent, plainSetter(ob));
@@ -765,6 +765,7 @@ document.querySelectorAll('nav.tabs button').forEach(function(b){b.addEventListe
   function restore(id, txt) { if (!me) return askReviewer(); send(id, "restaurar", txt, null).catch(function () {}); }
   function act(id, accion) {
     if (!me) return askReviewer();
+    if (accion === "eliminar" && /-titulo$/.test(id)) return;
     if (accion === "aprobar") return send(id, "aprobar", null, null).catch(function () {});
     dialog(id, accion);
   }
