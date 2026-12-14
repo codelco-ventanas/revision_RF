@@ -250,6 +250,15 @@ tr.rv-ph>td{height:7mm;border:.4mm dashed #e8530e!important;background:#fdeee6;t
 .rv-hint b{color:#e8530e}
 .rv-reset{margin-left:3mm;background:none;border:0;padding:0;font:600 6.8pt Montserrat,sans-serif;color:#0f7b85;text-decoration:underline;cursor:pointer;text-transform:none;letter-spacing:0}
 @media print{.rv-grip,.rv-hint,.rv-reset,.rv-moved{display:none!important}}
+
+/* botones del título dentro del banner */
+.banner.rv-item{display:flex;align-items:center}
+.banner .rv-bar-dark{margin-left:auto;padding-left:3mm;flex:none}
+.rv-bar-dark .rv-b{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.35);color:#fff}
+.rv-bar-dark .rv-b.ok:hover,.rv-bar-dark .rv-b.ok.on{background:#2fb37a;border-color:#2fb37a}
+.rv-bar-dark .rv-b.ed:hover,.rv-bar-dark .rv-b.ed.on{background:#f5a800;border-color:#f5a800;color:#17384a}
+.rv-bar-dark .rv-b.del:hover,.rv-bar-dark .rv-b.del.on{background:#d9452b;border-color:#d9452b}
+.rv-title{margin:0}.rv-title .rv-note{margin:1.2mm 0 1mm}
 @media (max-width:700px){table.shell>tbody>tr>td{padding:4mm}.rv-top{padding:2mm 4mm}li.rv-item{padding-right:21mm}.rv-prog em{display:none}ul.c2{columns:1!important;column-count:1!important}table.ar th{width:auto!important;font-size:6.4pt}}
 @media print{.rv-top,.rv-bar,.rv-note,.rv-th,.rv-td{display:none!important}}
 </style><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script></head><body>
@@ -409,7 +418,11 @@ document.querySelectorAll('nav.tabs button').forEach(function(b){b.addEventListe
     document.querySelectorAll(".tab[id^='tab-rf']").forEach(function (tab) {
       var rf = parseInt(tab.id.replace("tab-rf", ""), 10), p = "rf" + rf + "-";
       var bt = tab.querySelector(".banner .bt");
-      if (bt) { var wrap = h("div", { "class": "rv-host rv-title" }); bt.parentNode.after(wrap); reg(p + "titulo", rf, "Título", bt.parentNode, wrap, bt.textContent, plainSetter(bt)); }
+      if (bt) {
+        var wrap = h("div", { "class": "rv-host rv-title" }); bt.parentNode.after(wrap);
+        reg(p + "titulo", rf, "Título", bt.parentNode, wrap, bt.textContent, plainSetter(bt));
+        var tb = wrap.querySelector(".rv-bar"); tb.classList.add("rv-bar-dark"); bt.parentNode.appendChild(tb);
+      }
       var ob = tab.querySelector(".card.obj p");
       if (ob) reg(p + "objetivo", rf, "Objetivo", ob.parentNode, ob.parentNode, ob.textContent, plainSetter(ob));
       tab.querySelectorAll("h3").forEach(function (h3) {
