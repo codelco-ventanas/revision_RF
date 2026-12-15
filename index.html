@@ -1062,7 +1062,7 @@ document.querySelectorAll('nav.tabs button').forEach(function(b){b.addEventListe
       post(rf, id, sec, orig, "editar", v, co.value.trim()).then(function () { RV.closeModal(); RV.toast("Editado: guardado"); }, function (e) { ok.disabled = false; err.textContent = "No se pudo guardar: " + e.message; });
     });
     RV.openModal(h("div", { "class": "rv-box" }, [
-      h("div", { "class": "rv-kick", text: "RF " + rf + " · " + sec }), h("h2", { text: "Editar" }),
+      h("div", { "class": "rv-kick", text: "RF " + rf + " · " + sec }), h("h2", { text: "Editar requisito" }),
       h("label", { text: "Texto vigente" }), h("div", { "class": "rv-orig", text: cur }),
       h("label", { text: "Texto propuesto" }), ta, h("label", { text: "Comentario" }), co, err,
       h("div", { "class": "rv-actions" }, [cancel, ok])
@@ -1103,7 +1103,39 @@ document.querySelectorAll('nav.tabs button').forEach(function(b){b.addEventListe
     if (s.dec) bar.appendChild(h("span", { "class": "cz-by", text: RV.who(s.dec) + " · " + RV.when(s.dec.created_at) }));
     return bar;
   }
-  var draft = {}, pending = false;
+  var draft = {}, pending = false, openH = {};
+  // Historial del cruce: solo las modificaciones hechas en esta vista (sección «Cruce · …»).
+  // La versión 1 es el texto tal como llegó de la Mesa Técnica al hacer la primera modificación aquí.
+  function czSec(it) { return ("Cruce · " + (it.sec || "Requisitos")).slice(0, 80); }
+  function isCz(r) { return /^Cruce · /.test(r.seccion || ""); }
+  function czHist(rf, id) {
+    var it = RV.items[id], rows = RV.log[id] || [], txt = it.added ? "" : it.text, vs = [];
+    rows.forEach(function (r) {
+      if (!((r.accion === "editar" || r.accion === "restaurar" || r.accion === "agregar") && r.texto)) return;
+      if (isCz(r) && !vs.length) vs.push({ text: txt, row: null });
+      if (vs.length && vs[vs.length - 1].text !== r.texto) vs.push({ text: r.texto, row: r });
+      txt = r.texto;
+    });
+    var prev = vs.slice(0, -1); if (!prev.length) return null;
+    var det = h("details", { "class": "rv-hist" }, [h("summary", { text: "Versión anterior (" + prev.length + ")" })]);
+    var list = h("ol", { "class": "rv-hlist" });
+    for (var k = prev.length - 1; k >= 0; k--) (function (v, n) {
+      var how = !v.row ? " · Texto recibido de la Revisión Mesa Técnica" : " · " + (isCz(v.row) ? (v.row.accion === "restaurar" ? "Restaurada" : "Editada") : "Editada en la Mesa Técnica") + " por " + RV.who(v.row) + " · " + RV.when(v.row.created_at);
+      var li = h("li", { "class": v.row ? "rv-h-" + v.row.accion : "rv-h-orig" }, [h("div", { "class": "rv-hhead" }, [h("b", { text: "Versión " + n }), h("span", { text: how })]), h("div", { "class": "rv-htxt", text: v.text })]);
+      if (v.row && v.row.comentario) li.appendChild(h("div", { "class": "rv-com" }, [h("span", { text: "Comentario: " }), v.row.comentario]));
+      var b = h("button", { type: "button", "class": "rv-mini", text: "Volver a esta versión" });
+      b.addEventListener("click", function () {
+        if (!RV.me()) return RV.askReviewer();
+        b.disabled = true;
+        post(rf, id, czSec(it), it.text || v.text, "restaurar", v.text, null).then(function () { RV.toast("Versión restaurada"); }, function (e) { b.disabled = false; RV.toast("No se pudo guardar: " + e.message, true); });
+      });
+      li.appendChild(b); list.appendChild(li);
+    })(prev[k], k + 1);
+    det.appendChild(list);
+    if (openH[id]) det.open = true;
+    det.addEventListener("toggle", function () { openH[id] = det.open; });
+    return det;
+  }
   function obsBox(rf, id, sec) {
     var oid = id + "~obs", rows = RV.log[oid] || [], last = null;
     rows.forEach(function (r) { last = r; });
@@ -1187,7 +1219,7 @@ document.querySelectorAll('nav.tabs button').forEach(function(b){b.addEventListe
       ids.forEach(function (id, n) {
         var it = RV.items[id], c = RV.current(id), X = D && D.req[id], code = G[0] + (n + 1);
         var edit = h("button", { type: "button", "class": "cz-edit", html: "&#9998; Editar requisito" });
-        edit.addEventListener("click", function () { RV.act(id, "editar"); });
+        edit.addEventListener("click", function () { editDialog(rf, id, czSec(it), it.text || c.text, c.text); });
         var det = h("details", { "class": "cz-od" }, [h("summary", { text: "Origen del requisito" }), X ? chips(X.o) : h("p", { "class": "cz-nod", text: id.indexOf("+") > 0 ? "Requisito agregado en la revisión, sin cruce con los documentos." : "Sin cruce cargado para este requisito." })]);
         if (openO[id]) det.open = true;
         det.addEventListener("toggle", function () { openO[id] = det.open; });
@@ -1203,7 +1235,7 @@ document.querySelectorAll('nav.tabs button').forEach(function(b){b.addEventListe
         } else list = h("p", { "class": "cz-nod", text: "—" });
         wrap.appendChild(h("article", { "class": "cz-req" + (D ? "" : " cz-nox") }, [
           h("div", { "class": "cz-code", text: code }),
-          h("div", {}, [h("p", { "class": "cz-txt", text: c.text }), h("div", { "class": "cz-acts" }, [edit]), RV.history(id, c), det]),
+          h("div", {}, [h("p", { "class": "cz-txt", text: c.text }), h("div", { "class": "cz-acts" }, [edit]), czHist(rf, id), det]),
           D ? h("div", { "class": "cz-box" }, [list]) : null
         ]));
       });
