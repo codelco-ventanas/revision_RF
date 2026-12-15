@@ -1006,6 +1006,13 @@ document.querySelectorAll('nav.tabs button').forEach(function(b){b.addEventListe
     });
     return { text: txt, dec: dec, edited: txt !== orig, ref: ref };
   }
+  // En el cruce no se consideran los requisitos eliminados en la revisión de las mesas técnicas:
+  // una aprobación posterior no revierte la eliminación; solo una restauración o una edición.
+  function eliminado(id) {
+    var rows = RV.log[id] || [], del = false;
+    rows.forEach(function (r) { if (r.accion === "eliminar") del = true; else if (r.accion === "restaurar" || r.accion === "editar") del = false; });
+    return del;
+  }
   function post(rf, id, sec, orig, accion, texto, comentario) {
     var me = RV.me();
     return RV.api(RV.TABLE, {
@@ -1084,13 +1091,13 @@ document.querySelectorAll('nav.tabs button').forEach(function(b){b.addEventListe
     frag.appendChild(h("div", { "class": "banner" }, [h("span", { "class": "bn", text: "RF " + rf }), h("span", { "class": "bt", text: tit }), h("span", { "class": "bc", text: "Cruce con documentos de origen" })]));
     GR.forEach(function (G) {
       var g = RV.groups[p + "req-" + G[0]]; if (!g) return;
-      var ids = RV.rowsOf(g.box).map(function (tr) { return tr.dataset.rv; }).filter(function (id) { var c = RV.current(id); return !(c.last && c.last.accion === "eliminar"); });
+      var ids = RV.rowsOf(g.box).map(function (tr) { return tr.dataset.rv; }).filter(function (id) { return !eliminado(id); });
       var wrap = h("div", { "class": "cz-gw" }, [
         h("div", { "class": "cz-gh " + G[2] }, [h("span", { "class": "rq", text: G[1] }), h("span", { "class": "rqd", text: ids.length + " requisitos" })]),
         h("div", { "class": "cz-colh" }, [h("span", { text: "Código" }), h("span", { text: "Requisito vigente" }), h("span", { text: "Detalle de los documentos que no está en el requisito" })])
       ]);
-      ids.forEach(function (id) {
-        var it = RV.items[id], c = RV.current(id), X = D && D.req[id], code = it.codeEl ? it.codeEl.textContent : "";
+      ids.forEach(function (id, n) {
+        var it = RV.items[id], c = RV.current(id), X = D && D.req[id], code = G[0] + (n + 1);
         var edit = h("button", { type: "button", "class": "cz-edit", html: "&#9998; Editar requisito" });
         edit.addEventListener("click", function () { RV.act(id, "editar"); });
         var det = h("details", { "class": "cz-od" }, [h("summary", { text: "Origen del requisito" }), X ? chips(X.o) : h("p", { "class": "cz-nod", text: id.indexOf("+") > 0 ? "Requisito agregado en la revisión, sin cruce con los documentos." : "Sin cruce cargado para este requisito." })]);
